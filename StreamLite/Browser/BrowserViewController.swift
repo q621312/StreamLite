@@ -11,6 +11,7 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     private let awakeButton = UIButton(type: .system)
     private var progressObservation: NSKeyValueObservation?
+    private var isPerformingBrowserHistoryNavigation = false
     private var normalWebViewConstraints: [NSLayoutConstraint] = []
     private var compactWebViewConstraints: [NSLayoutConstraint] = []
     private var fullscreenWebViewConstraints: [NSLayoutConstraint] = []
@@ -245,7 +246,18 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         addressField.text = webView.url?.absoluteString
+        isPerformingBrowserHistoryNavigation = false
         hideAddressBarAfterLoad()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        isPerformingBrowserHistoryNavigation = false
+        if !isFullscreen { collapseAddressBar() }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        isPerformingBrowserHistoryNavigation = false
+        if !isFullscreen { collapseAddressBar() }
     }
 
     private func hideAddressBarAfterLoad() {
@@ -301,29 +313,39 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard !isFullscreen else { return }
-        if isAddressBarHidden {
+
+        // A browser back/forward action must remain in compact mode while WebKit
+        // performs the history traversal. Ordinary new navigations still reveal
+        // the address field and progress indicator until loading finishes.
+        if !isPerformingBrowserHistoryNavigation && isAddressBarHidden {
             isAddressBarHidden = false
             addressField.isHidden = false
+            addressRevealButton.setTitle("网址", for: .normal)
             addressRevealButton.isHidden = true
             NSLayoutConstraint.deactivate(compactWebViewConstraints)
             NSLayoutConstraint.activate(normalWebViewConstraints)
         }
-        progressView.isHidden = false
-        progressView.progress = 0
+
+        if isPerformingBrowserHistoryNavigation {
+            progressView.isHidden = true
+        } else {
+            progressView.isHidden = false
+            progressView.progress = 0
+        }
     }
 
     @objc private func goBack() {
         guard webView.canGoBack else { return }
-        webView.goBack()
-        // Back/forward-cache restores may not reliably pass through the same
-        // provisional-navigation UI path, so collapse explicitly on history actions.
+        isPerformingBrowserHistoryNavigation = true
         collapseAddressBar()
+        webView.goBack()
     }
 
     @objc private func goForward() {
         guard webView.canGoForward else { return }
-        webView.goForward()
+        isPerformingBrowserHistoryNavigation = true
         collapseAddressBar()
+        webView.goForward()
     }
 
     @objc private func goHome() {
