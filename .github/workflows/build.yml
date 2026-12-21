@@ -1,0 +1,71 @@
+name: Build StreamLite
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: streamlite-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Validate project and iOS deployment target
+        run: |
+          xcodebuild -list -project StreamLite.xcodeproj
+          xcodebuild -showBuildSettings -project StreamLite.xcodeproj -scheme StreamLite -sdk iphoneos | grep -E 'IPHONEOS_DEPLOYMENT_TARGET =|PRODUCT_BUNDLE_IDENTIFIER ='
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project StreamLite.xcodeproj \
+            -scheme StreamLite \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee build.log
+
+      - name: Package TrollStore IPA
+        run: |
+          APP_PATH="DerivedData/Build/Products/Release-iphoneos/StreamLite.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload StreamLite-unsigned.ipa
+          unzip -l StreamLite-unsigned.ipa
+
+      - name: Upload IPA and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamLite-iOS-unsigned-IPA
+          path: |
+            StreamLite-unsigned.ipa
+            build.log
+          if-no-files-found: error
+          retention-days: 14
