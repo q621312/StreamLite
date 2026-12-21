@@ -5,7 +5,16 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     private let addressField = UITextField()
     private let webView = WebViewFactory.makeDefaultWebView()
     private let progressView = UIProgressView(progressViewStyle: .bar)
+    private let toolbar = UIView()
+    private let exitFullscreenButton = UIButton(type: .system)
+
+    private let awakeButton = UIButton(type: .system)
     private var progressObservation: NSKeyValueObservation?
+    private var normalWebViewConstraints: [NSLayoutConstraint] = []
+    private var fullscreenWebViewConstraints: [NSLayoutConstraint] = []
+    private var isFullscreen = false
+
+    override var prefersStatusBarHidden: Bool { isFullscreen }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -14,11 +23,19 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         configureWebView()
         configureProgress()
         configureToolbar()
+        configureFullscreenExitButton()
         loadSavedHomePage()
+        updateAwakeButton()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updateAwakeButton()
     }
 
     private func configureAddressBar() {
         addressField.borderStyle = .roundedRect
+        addressField.font = .systemFont(ofSize: 14)
         addressField.placeholder = "输入网址或搜索内容"
         addressField.autocapitalizationType = .none
         addressField.autocorrectionType = .no
@@ -30,10 +47,10 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         view.addSubview(addressField)
 
         NSLayoutConstraint.activate([
-            addressField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            addressField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            addressField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            addressField.heightAnchor.constraint(equalToConstant: 38)
+            addressField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 3),
+            addressField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            addressField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            addressField.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
@@ -42,17 +59,24 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
 
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: addressField.bottomAnchor, constant: 8),
+        normalWebViewConstraints = [
+            webView.topAnchor.constraint(equalTo: progressView.bottomAnchor, constant: 1),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -48)
-        ])
+            webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor)
+        ]
+        fullscreenWebViewConstraints = [
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ]
+        NSLayoutConstraint.activate(normalWebViewConstraints)
 
         progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] observedWebView, _ in
             DispatchQueue.main.async {
                 self?.progressView.progress = Float(observedWebView.estimatedProgress)
-                self?.progressView.isHidden = observedWebView.estimatedProgress >= 1
+                self?.progressView.isHidden = observedWebView.estimatedProgress >= 1 || self?.isFullscreen == true
             }
         }
     }
@@ -61,43 +85,88 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         progressView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(progressView)
         NSLayoutConstraint.activate([
-            progressView.topAnchor.constraint(equalTo: addressField.bottomAnchor, constant: 6),
+            progressView.topAnchor.constraint(equalTo: addressField.bottomAnchor, constant: 1),
             progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            progressView.heightAnchor.constraint(equalToConstant: 1)
         ])
     }
 
     private func configureToolbar() {
-        let back = UIButton(type: .system)
-        back.setTitle("‹", for: .normal)
-        back.titleLabel?.font = .systemFont(ofSize: 30, weight: .regular)
-        back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(toolbar)
 
-        let forward = UIButton(type: .system)
-        forward.setTitle("›", for: .normal)
-        forward.titleLabel?.font = .systemFont(ofSize: 30, weight: .regular)
-        forward.addTarget(self, action: #selector(goForward), for: .touchUpInside)
+        let back = makeToolbarButton("‹", fontSize: 27, action: #selector(goBack))
+        let forward = makeToolbarButton("›", fontSize: 27, action: #selector(goForward))
+        let home = makeToolbarButton("百度", fontSize: 13, action: #selector(goHome))
+        let reload = makeToolbarButton("刷新", fontSize: 12, action: #selector(reloadPage))
+        let fullscreen = makeToolbarButton("全屏", fontSize: 12, action: #selector(toggleFullscreen))
 
-        let reload = UIButton(type: .system)
-        reload.setTitle("刷新", for: .normal)
-        reload.addTarget(self, action: #selector(reloadPage), for: .touchUpInside)
+        awakeButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
+        awakeButton.addTarget(self, action: #selector(toggleKeepAwake), for: .touchUpInside)
+        awakeButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let awake = UIButton(type: .system)
-        awake.setTitle("常亮", for: .normal)
-        awake.addTarget(self, action: #selector(toggleKeepAwake), for: .touchUpInside)
-
-        let stack = UIStackView(arrangedSubviews: [back, forward, reload, awake])
-        stack.axis = .horizontal
-        stack.distribution = .equalSpacing
-        stack.alignment = .center
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        [back, forward, home, reload, awakeButton, fullscreen].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            toolbar.addSubview($0)
+            $0.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        }
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            stack.heightAnchor.constraint(equalToConstant: 44)
+            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            toolbar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            toolbar.heightAnchor.constraint(equalToConstant: 34),
+
+            back.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
+            back.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            back.widthAnchor.constraint(equalToConstant: 34),
+
+            forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 4),
+            forward.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            forward.widthAnchor.constraint(equalToConstant: 34),
+
+            home.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor),
+            home.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            home.widthAnchor.constraint(equalToConstant: 54),
+
+            fullscreen.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
+            fullscreen.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            fullscreen.widthAnchor.constraint(equalToConstant: 42),
+
+            awakeButton.trailingAnchor.constraint(equalTo: fullscreen.leadingAnchor, constant: -4),
+            awakeButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            awakeButton.widthAnchor.constraint(equalToConstant: 58),
+
+            reload.trailingAnchor.constraint(equalTo: awakeButton.leadingAnchor, constant: -4),
+            reload.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            reload.widthAnchor.constraint(equalToConstant: 42)
+        ])
+    }
+
+    private func makeToolbarButton(_ title: String, fontSize: CGFloat, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: fontSize, weight: .medium)
+        button.addTarget(self, action: action, for: .touchUpInside)
+        button.accessibilityLabel = title
+        return button
+    }
+
+    private func configureFullscreenExitButton() {
+        exitFullscreenButton.setTitle("退出全屏", for: .normal)
+        exitFullscreenButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
+        exitFullscreenButton.setTitleColor(.white, for: .normal)
+        exitFullscreenButton.backgroundColor = UIColor.black.withAlphaComponent(0.62)
+        exitFullscreenButton.layer.cornerRadius = 14
+        exitFullscreenButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        exitFullscreenButton.addTarget(self, action: #selector(toggleFullscreen), for: .touchUpInside)
+        exitFullscreenButton.translatesAutoresizingMaskIntoConstraints = false
+        exitFullscreenButton.isHidden = true
+        view.addSubview(exitFullscreenButton)
+        NSLayoutConstraint.activate([
+            exitFullscreenButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            exitFullscreenButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12)
         ])
     }
 
@@ -106,6 +175,8 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
            let url = URL(string: saved), url.scheme != nil {
             webView.load(URLRequest(url: url))
             addressField.text = saved
+        } else {
+            goHome()
         }
     }
 
@@ -132,10 +203,53 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         addressField.text = webView.url?.absoluteString
     }
 
-    @objc private func goBack() { if webView.canGoBack { webView.goBack() } }
-    @objc private func goForward() { if webView.canGoForward { webView.goForward() } }
+    @objc private func goBack() {
+        if webView.canGoBack { webView.goBack() }
+    }
+
+    @objc private func goForward() {
+        if webView.canGoForward { webView.goForward() }
+    }
+
+    @objc private func goHome() {
+        let url = URL(string: "https://www.baidu.com")!
+        webView.load(URLRequest(url: url))
+        addressField.text = url.absoluteString
+    }
+
     @objc private func reloadPage() { webView.reload() }
+
     @objc private func toggleKeepAwake() {
         PowerManager.shared.keepScreenAwake.toggle()
+        updateAwakeButton()
+    }
+
+    private func updateAwakeButton() {
+        let enabled = PowerManager.shared.keepScreenAwake
+        awakeButton.setTitle(enabled ? "常亮：开" : "常亮：关", for: .normal)
+        awakeButton.setTitleColor(enabled ? .systemGreen : .secondaryLabel, for: .normal)
+        awakeButton.backgroundColor = enabled
+            ? UIColor.systemGreen.withAlphaComponent(0.13)
+            : UIColor.secondarySystemFill
+        awakeButton.layer.cornerRadius = 7
+        awakeButton.accessibilityValue = enabled ? "已开启" : "已关闭"
+    }
+
+    @objc private func toggleFullscreen() {
+        isFullscreen.toggle()
+        if isFullscreen {
+            NSLayoutConstraint.deactivate(normalWebViewConstraints)
+            NSLayoutConstraint.activate(fullscreenWebViewConstraints)
+        } else {
+            NSLayoutConstraint.deactivate(fullscreenWebViewConstraints)
+            NSLayoutConstraint.activate(normalWebViewConstraints)
+        }
+
+        addressField.isHidden = isFullscreen
+        progressView.isHidden = isFullscreen || webView.estimatedProgress >= 1
+        toolbar.isHidden = isFullscreen
+        exitFullscreenButton.isHidden = !isFullscreen
+        setNeedsStatusBarAppearanceUpdate()
+        UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }
     }
 }
