@@ -16,6 +16,7 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     private var fullscreenWebViewConstraints: [NSLayoutConstraint] = []
     private var isFullscreen = false
     private var isAddressBarHidden = false
+    private var addressFieldTrailingConstraint: NSLayoutConstraint?
 
     override var prefersStatusBarHidden: Bool { isFullscreen }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -58,10 +59,11 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         addressField.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(addressField)
 
+        addressFieldTrailingConstraint = addressField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
         NSLayoutConstraint.activate([
             addressField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 3),
             addressField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            addressField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            addressFieldTrailingConstraint!,
             addressField.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
@@ -221,7 +223,10 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         guard let raw = textField.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return true }
+              !raw.isEmpty else {
+            collapseAddressBar()
+            return true
+        }
 
         let candidate = raw.contains("://") ? raw : "https://" + raw
         if let url = URL(string: candidate), let scheme = url.scheme,
@@ -255,14 +260,42 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     }
 
     @objc private func revealAddressBar() {
-        guard !isFullscreen, isAddressBarHidden else { return }
-        isAddressBarHidden = false
-        addressField.isHidden = false
-        progressView.isHidden = webView.estimatedProgress >= 1
-        addressRevealButton.isHidden = true
-        NSLayoutConstraint.deactivate(compactWebViewConstraints)
-        NSLayoutConstraint.activate(normalWebViewConstraints)
-        addressField.becomeFirstResponder()
+        guard !isFullscreen else { return }
+        if isAddressBarHidden {
+            isAddressBarHidden = false
+            addressField.isHidden = false
+            progressView.isHidden = webView.estimatedProgress >= 1
+            addressRevealButton.setTitle("收起", for: .normal)
+            addressRevealButton.isHidden = false
+            NSLayoutConstraint.deactivate(compactWebViewConstraints)
+            NSLayoutConstraint.activate(normalWebViewConstraints)
+            if let oldConstraint = addressFieldTrailingConstraint {
+                oldConstraint.isActive = false
+            }
+            addressFieldTrailingConstraint = addressField.trailingAnchor.constraint(equalTo: addressRevealButton.leadingAnchor, constant: -8)
+            addressFieldTrailingConstraint?.isActive = true
+            addressField.becomeFirstResponder()
+        } else {
+            collapseAddressBar()
+        }
+        UIView.animate(withDuration: 0.18) { self.view.layoutIfNeeded() }
+    }
+
+    private func collapseAddressBar() {
+        guard !isFullscreen, !isAddressBarHidden else { return }
+        addressField.resignFirstResponder()
+        isAddressBarHidden = true
+        addressField.isHidden = true
+        progressView.isHidden = true
+        if let oldConstraint = addressFieldTrailingConstraint {
+            oldConstraint.isActive = false
+        }
+        addressFieldTrailingConstraint = addressField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
+        addressFieldTrailingConstraint?.isActive = true
+        addressRevealButton.setTitle("网址", for: .normal)
+        addressRevealButton.isHidden = false
+        NSLayoutConstraint.deactivate(normalWebViewConstraints)
+        NSLayoutConstraint.activate(compactWebViewConstraints)
         UIView.animate(withDuration: 0.18) { self.view.layoutIfNeeded() }
     }
 
