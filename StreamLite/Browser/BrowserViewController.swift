@@ -19,11 +19,14 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+
+        // Add every view referenced by the WebView constraints before activating them.
         configureAddressBar()
-        configureWebView()
         configureProgress()
         configureToolbar()
+        configureWebView()
         configureFullscreenExitButton()
+
         loadSavedHomePage()
         updateAwakeButton()
     }
