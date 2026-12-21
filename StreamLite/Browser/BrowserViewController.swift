@@ -101,6 +101,8 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     private func configureProgress() {
         progressView.translatesAutoresizingMaskIntoConstraints = false
+        progressView.progressTintColor = .white
+        progressView.trackTintColor = UIColor(white: 0.28, alpha: 1)
         view.addSubview(progressView)
         NSLayoutConstraint.activate([
             progressView.topAnchor.constraint(equalTo: addressField.bottomAnchor, constant: 1),
@@ -316,7 +318,11 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
             NSLayoutConstraint.activate(fullscreenWebViewConstraints)
         } else {
             NSLayoutConstraint.deactivate(fullscreenWebViewConstraints)
-            NSLayoutConstraint.activate(normalWebViewConstraints)
+            if isAddressBarHidden {
+                NSLayoutConstraint.activate(compactWebViewConstraints)
+            } else {
+                NSLayoutConstraint.activate(normalWebViewConstraints)
+            }
         }
 
         if isFullscreen {
