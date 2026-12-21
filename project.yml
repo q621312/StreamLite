@@ -13,15 +13,6 @@ settings:
     INFOPLIST_KEY_CFBundleDisplayName: StreamLite
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
     INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
-    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone:
-      - UIInterfaceOrientationPortrait
-      - UIInterfaceOrientationLandscapeLeft
-      - UIInterfaceOrientationLandscapeRight
-    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad:
-      - UIInterfaceOrientationPortrait
-      - UIInterfaceOrientationPortraitUpsideDown
-      - UIInterfaceOrientationLandscapeLeft
-      - UIInterfaceOrientationLandscapeRight
 targets:
   StreamLite:
     type: application
@@ -34,5 +25,3 @@ targets:
         PRODUCT_NAME: StreamLite
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_ALLOWED: NO
-    scheme:
-      gatherCoverageData: false
