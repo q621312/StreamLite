@@ -313,11 +313,17 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     }
 
     @objc private func goBack() {
-        if webView.canGoBack { webView.goBack() }
+        guard webView.canGoBack else { return }
+        webView.goBack()
+        // Back/forward-cache restores may not reliably pass through the same
+        // provisional-navigation UI path, so collapse explicitly on history actions.
+        collapseAddressBar()
     }
 
     @objc private func goForward() {
-        if webView.canGoForward { webView.goForward() }
+        guard webView.canGoForward else { return }
+        webView.goForward()
+        collapseAddressBar()
     }
 
     @objc private func goHome() {
