@@ -7,18 +7,22 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     private let progressView = UIProgressView(progressViewStyle: .bar)
     private let toolbar = UIView()
     private let exitFullscreenButton = UIButton(type: .system)
+    private let addressRevealButton = UIButton(type: .system)
 
     private let awakeButton = UIButton(type: .system)
     private var progressObservation: NSKeyValueObservation?
     private var normalWebViewConstraints: [NSLayoutConstraint] = []
+    private var compactWebViewConstraints: [NSLayoutConstraint] = []
     private var fullscreenWebViewConstraints: [NSLayoutConstraint] = []
     private var isFullscreen = false
+    private var isAddressBarHidden = false
 
     override var prefersStatusBarHidden: Bool { isFullscreen }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .black
 
         // Add every view referenced by the WebView constraints before activating them.
         configureAddressBar()
@@ -26,6 +30,7 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         configureToolbar()
         configureWebView()
         configureFullscreenExitButton()
+        configureAddressRevealButton()
 
         loadSavedHomePage()
         updateAwakeButton()
@@ -38,6 +43,10 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     private func configureAddressBar() {
         addressField.borderStyle = .roundedRect
+        addressField.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        addressField.textColor = .white
+        addressField.tintColor = .white
+        addressField.keyboardAppearance = .dark
         addressField.font = .systemFont(ofSize: 14)
         addressField.placeholder = "输入网址或搜索内容"
         addressField.autocapitalizationType = .none
@@ -64,6 +73,12 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
         normalWebViewConstraints = [
             webView.topAnchor.constraint(equalTo: progressView.bottomAnchor, constant: 1),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor)
+        ]
+        compactWebViewConstraints = [
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor)
@@ -97,6 +112,7 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     private func configureToolbar() {
         toolbar.translatesAutoresizingMaskIntoConstraints = false
+        toolbar.backgroundColor = .black
         view.addSubview(toolbar)
 
         let back = makeToolbarButton("‹", fontSize: 27, action: #selector(goBack))
@@ -150,10 +166,28 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
     private func makeToolbarButton(_ title: String, fontSize: CGFloat, action: Selector) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
+        button.setTitleColor(.white, for: .normal)
         button.titleLabel?.font = .systemFont(ofSize: fontSize, weight: .medium)
         button.addTarget(self, action: action, for: .touchUpInside)
         button.accessibilityLabel = title
         return button
+    }
+
+    private func configureAddressRevealButton() {
+        addressRevealButton.setTitle("网址", for: .normal)
+        addressRevealButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
+        addressRevealButton.setTitleColor(.white, for: .normal)
+        addressRevealButton.backgroundColor = UIColor.black.withAlphaComponent(0.72)
+        addressRevealButton.layer.cornerRadius = 12
+        addressRevealButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
+        addressRevealButton.addTarget(self, action: #selector(revealAddressBar), for: .touchUpInside)
+        addressRevealButton.translatesAutoresizingMaskIntoConstraints = false
+        addressRevealButton.isHidden = true
+        view.addSubview(addressRevealButton)
+        NSLayoutConstraint.activate([
+            addressRevealButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            addressRevealButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
+        ])
     }
 
     private func configureFullscreenExitButton() {
@@ -204,6 +238,43 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         addressField.text = webView.url?.absoluteString
+        hideAddressBarAfterLoad()
+    }
+
+    private func hideAddressBarAfterLoad() {
+        guard !isFullscreen, !isAddressBarHidden else { return }
+        isAddressBarHidden = true
+        addressField.isHidden = true
+        progressView.isHidden = true
+        NSLayoutConstraint.deactivate(normalWebViewConstraints)
+        NSLayoutConstraint.activate(compactWebViewConstraints)
+        addressRevealButton.isHidden = false
+        UIView.animate(withDuration: 0.18) { self.view.layoutIfNeeded() }
+    }
+
+    @objc private func revealAddressBar() {
+        guard !isFullscreen, isAddressBarHidden else { return }
+        isAddressBarHidden = false
+        addressField.isHidden = false
+        progressView.isHidden = webView.estimatedProgress >= 1
+        addressRevealButton.isHidden = true
+        NSLayoutConstraint.deactivate(compactWebViewConstraints)
+        NSLayoutConstraint.activate(normalWebViewConstraints)
+        addressField.becomeFirstResponder()
+        UIView.animate(withDuration: 0.18) { self.view.layoutIfNeeded() }
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard !isFullscreen else { return }
+        if isAddressBarHidden {
+            isAddressBarHidden = false
+            addressField.isHidden = false
+            addressRevealButton.isHidden = true
+            NSLayoutConstraint.deactivate(compactWebViewConstraints)
+            NSLayoutConstraint.activate(normalWebViewConstraints)
+        }
+        progressView.isHidden = false
+        progressView.progress = 0
     }
 
     @objc private func goBack() {
@@ -232,8 +303,8 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
         awakeButton.setTitle(enabled ? "常亮：开" : "常亮：关", for: .normal)
         awakeButton.setTitleColor(enabled ? .systemGreen : .secondaryLabel, for: .normal)
         awakeButton.backgroundColor = enabled
-            ? UIColor.systemGreen.withAlphaComponent(0.13)
-            : UIColor.secondarySystemFill
+            ? UIColor.systemGreen.withAlphaComponent(0.18)
+            : UIColor(white: 0.18, alpha: 1)
         awakeButton.layer.cornerRadius = 7
         awakeButton.accessibilityValue = enabled ? "已开启" : "已关闭"
     }
@@ -248,8 +319,15 @@ final class BrowserViewController: UIViewController, UITextFieldDelegate, WKNavi
             NSLayoutConstraint.activate(normalWebViewConstraints)
         }
 
-        addressField.isHidden = isFullscreen
-        progressView.isHidden = isFullscreen || webView.estimatedProgress >= 1
+        if isFullscreen {
+            addressField.isHidden = true
+            progressView.isHidden = true
+            addressRevealButton.isHidden = true
+        } else {
+            addressField.isHidden = isAddressBarHidden
+            progressView.isHidden = isAddressBarHidden || webView.estimatedProgress >= 1
+            addressRevealButton.isHidden = !isAddressBarHidden
+        }
         toolbar.isHidden = isFullscreen
         exitFullscreenButton.isHidden = !isFullscreen
         setNeedsStatusBarAppearanceUpdate()
